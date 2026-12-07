@@ -309,7 +309,7 @@ Construction alone does not annotate or observe. The ready status count is the n
 | `setReadingFormat(format)` | Changes format, refreshes, and returns `Promise<void>`. |
 | `setSize(percent)` | Updates current and future ruby and returns the reader. |
 | `setSelection(mode)` | Updates current and future copy behavior and returns the reader. |
-| `setVisible(boolean)` | Shows or hides generated readings. |
+| `setVisible(boolean)` | Shows or hides generated readings and returns the reader. |
 | `speechText(source?)` | Returns corrected text for speech. |
 | `restore()` | Removes owned ruby and stops observation; the reader remains reusable. |
 | `destroy()` | Restores, clears caches, and permanently stops the reader. |
