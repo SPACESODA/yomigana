@@ -1,6 +1,6 @@
 {
   "name": "yomigana",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Automatic Japanese reading annotations for the web.",
   "private": true,
   "type": "module",
