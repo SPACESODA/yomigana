@@ -5,6 +5,8 @@ import { registerSelection, validateSelection } from './selection.js';
 import { validateReadingFormat } from './romaji.js';
 export { alignReading } from './align.js';
 
+// Bound work per request while keeping normal sentences together.
+const splitChunks = (text) => text.match(/[^。！？\n]{1,1000}(?:[。！？\n]|$)|[。！？\n]|[^。！？\n]{1,1000}/gu) || [text];
 const SKIP = 'ruby,rt,rp,script,style,noscript,textarea,input,select,option,button,code,pre,svg,math,[contenteditable]:not([contenteditable="false"]),[data-yomigana-ignore],[hidden],[aria-hidden="true"]';
 const ATTRIBUTES = ['lang', 'hidden', 'aria-hidden', 'contenteditable', 'data-yomigana-ignore', 'data-ym'];
 let nextId = 0;
@@ -34,6 +36,7 @@ export class yomigana {
     this.size = size;
     this.provider = provider || createLocalProvider();
     this.ownsProvider = !provider;
+    // Validate now; rules are re-read on use because the list may be edited live.
     normalizeOverrides(overrides);
     this.overrides = overrides;
     this.onStatus = onStatus;
@@ -101,6 +104,31 @@ export class yomigana {
     for (let node = walker.nextNode(); node; node = walker.nextNode()) if (this._eligible(node)) nodes.push(node);
     if (!nodes.length) { this._reportReady(); return; }
     this.onStatus({ state: 'loading' });
+    // Analysis results for this pass. Several upcoming text nodes are analyzed
+    // in one provider request, and rendering proceeds batch by batch.
+    const analyzed = new Map();
+    const prefetch = async (from) => {
+      const batch = new Set();
+      let length = 0;
+      for (let k = from; k < nodes.length && batch.size < 64 && length < 4000; k++) {
+        if (this._occurrence(nodes[k])) continue;
+        for (const chunk of splitChunks(nodes[k].data)) {
+          if (!hasKanji(chunk) || analyzed.has(chunk) || batch.has(chunk)) continue;
+          const cached = this._cached(chunk);
+          if (cached) { analyzed.set(chunk, cached); continue; }
+          batch.add(chunk);
+          length += chunk.length;
+        }
+      }
+      if (!batch.size) return;
+      const chunks = [...batch];
+      const results = await this.provider.analyze(chunks);
+      if (generation !== this.generation) return;
+      chunks.forEach((chunk, k) => {
+        analyzed.set(chunk, results[k]);
+        this._remember(chunk, results[k]);
+      });
+    };
     try {
       for (let i = 0; i < nodes.length; i++) {
         if (generation !== this.generation) return;
@@ -114,18 +142,22 @@ export class yomigana {
         if (occurrence) {
           parts.push(...annotationsFromTokens(original, occurrence.tokens, [{ match: original, annotation: occurrence.reading }], { readingFormat: this.readingFormat }));
         } else {
-          // Bound work per request while keeping normal sentences together.
-          const chunks = original.match(/[^。！？\n]{1,1000}(?:[。！？\n]|$)|[。！？\n]|[^。！？\n]{1,1000}/gu) || [original];
+          const chunks = splitChunks(original);
+          if (chunks.some((chunk) => hasKanji(chunk) && !analyzed.has(chunk))) {
+            await prefetch(i);
+            if (generation !== this.generation) return;
+          }
           const combinedTokens = [];
           let offset = 0;
           for (const chunk of chunks) {
             if (!hasKanji(chunk)) { offset += chunk.length; continue; }
-            let tokens = this.cache.get(chunk);
+            let tokens = analyzed.get(chunk);
             if (!tokens) {
+              // The node changed after prefetching; analyze its current text.
               [tokens] = await this.provider.analyze([chunk]);
               if (generation !== this.generation) return;
-              this.cache.set(chunk, tokens);
-              if (this.cache.size > this.cacheSize) this.cache.delete(this.cache.keys().next().value);
+              analyzed.set(chunk, tokens);
+              this._remember(chunk, tokens);
             }
             combinedTokens.push(...tokens.map(token => ({ ...token, start: token.start + offset, end: token.end + offset })));
             offset += chunk.length;
@@ -179,6 +211,17 @@ export class yomigana {
       this._reportReady();
     } catch (error) { this.onStatus({ state: 'error', error }); throw error; }
   }
+  _cached(chunk) {
+    const tokens = this.cache.get(chunk);
+    // Least recently used eviction: a hit moves the entry to the end.
+    if (tokens) { this.cache.delete(chunk); this.cache.set(chunk, tokens); }
+    return tokens;
+  }
+  _remember(chunk, tokens) {
+    this.cache.delete(chunk);
+    this.cache.set(chunk, tokens);
+    while (this.cache.size > this.cacheSize) this.cache.delete(this.cache.keys().next().value);
+  }
   setReadingFormat(format) {
     validateReadingFormat(format);
     if (this.destroyed) return Promise.reject(new Error('Annotator is destroyed'));
@@ -204,6 +247,7 @@ export class yomigana {
   setVisible(visible) {
     this.visible = Boolean(visible);
     for (const rt of this.root.querySelectorAll(`ruby[data-yomigana="${this.id}"] > rt`)) rt.hidden = !this.visible;
+    return this;
   }
   _reportReady() {
     this.onStatus({ state: 'ready', count: this.root.querySelectorAll(`ruby[data-yomigana="${this.id}"]`).length });
@@ -239,7 +283,13 @@ export class yomigana {
             }
           }
         }
-        if (record.type === 'attributes' || ownedRuby
+        if (record.type === 'attributes' && !ownedRuby) {
+          // Language, exclusion and data-ym changes only affect this element's
+          // subtree; refresh the whole root only when it is the root or above.
+          if (element.contains(this.root)) this.needsRefresh = true;
+          else (this.dirty ||= new Set()).add(element);
+          relevant = true;
+        } else if (record.type === 'attributes' || ownedRuby
           || record.type === 'characterData' && element?.closest('[data-ym]')) {
           this.needsRefresh = true;
           relevant = true;
@@ -251,7 +301,11 @@ export class yomigana {
       if (!relevant) return;
       clearTimeout(this.timer);
       this.timer = setTimeout(() => {
-        (this.needsRefresh ? this.refresh() : this.annotate()).catch(() => {});
+        const dirty = this.dirty;
+        this.dirty = undefined;
+        if (this.needsRefresh) { this.refresh().catch(() => {}); return; }
+        if (dirty) this._refreshWithin(dirty);
+        this.annotate().catch(() => {});
       }, 100);
     });
     this.observer.observe(this.root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRIBUTES });
@@ -261,33 +315,59 @@ export class yomigana {
     }
     return this;
   }
+  _restoreEntry(start, { end, nodes, original, inserted }) {
+    if (start.parentNode && start.parentNode === end.parentNode) {
+      const between = [];
+      for (let current = start.nextSibling; current && current !== end; current = current.nextSibling) between.push(current);
+      const unchanged = between.length === inserted.length && between.every((current, i) => current === inserted[i]);
+      const base = between.map((current) => current.nodeType === 1 && current.dataset.yomigana === this.id ? [...current.childNodes].filter((n) => n.nodeName !== 'RT').map((n) => n.textContent).join('') : current.textContent).join('');
+      if (unchanged && base === original) {
+        start.before(...nodes);
+        between.forEach((current) => current.remove());
+      }
+    }
+    start.remove();
+    end.remove();
+  }
+  _unwrapRubies(scope) {
+    // Preserve host edits to annotated text instead of overwriting them on restore.
+    const rubies = [...scope.querySelectorAll(`ruby[data-yomigana="${this.id}"]`)];
+    if (scope.matches?.(`ruby[data-yomigana="${this.id}"]`)) rubies.push(scope);
+    for (const ruby of rubies) {
+      ruby.querySelectorAll(':scope > rt').forEach((rt) => rt.remove());
+      ruby.replaceWith(...ruby.childNodes);
+    }
+  }
+  /** Restores annotations inside changed elements only; the next pass re-evaluates them. */
+  _refreshWithin(elements) {
+    this.generation++;
+    for (const element of elements) {
+      if (!this.root.contains(element)) continue;
+      for (const [start, entry] of this.replacements) {
+        if (!element.contains(start)) continue;
+        this._restoreEntry(start, entry);
+        this.replacements.delete(start);
+        entry.nodes.forEach((node) => this.processed.delete(node));
+      }
+      this._unwrapRubies(element);
+      // Text inside the element may need a new decision (for example after lang changes).
+      const walker = element.ownerDocument.createTreeWalker(element, 4);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) this.processed.delete(node);
+    }
+    // Our own restoration is not a host mutation.
+    this.observer?.takeRecords();
+  }
   restore() {
     this.stopSelection?.();
     this.stopSelection = undefined;
     this.generation++;
     clearTimeout(this.timer);
     this.needsRefresh = false;
+    this.dirty = undefined;
     this.observer?.disconnect();
     this.observer = undefined;
-    for (const [start, { end, nodes, original, inserted }] of this.replacements) {
-      if (start.parentNode && start.parentNode === end.parentNode) {
-        const between = [];
-        for (let current = start.nextSibling; current && current !== end; current = current.nextSibling) between.push(current);
-        const unchanged = between.length === inserted.length && between.every((current, i) => current === inserted[i]);
-        const base = between.map((current) => current.nodeType === 1 && current.dataset.yomigana === this.id ? [...current.childNodes].filter((n) => n.nodeName !== 'RT').map((n) => n.textContent).join('') : current.textContent).join('');
-        if (unchanged && base === original) {
-          start.before(...nodes);
-          between.forEach((current) => current.remove());
-        }
-      }
-      start.remove();
-      end.remove();
-    }
-    // Preserve host edits to annotated text instead of overwriting them on restore.
-    for (const ruby of this.root.querySelectorAll(`ruby[data-yomigana="${this.id}"]`)) {
-      ruby.querySelectorAll(':scope > rt').forEach((rt) => rt.remove());
-      ruby.replaceWith(...ruby.childNodes);
-    }
+    for (const [start, entry] of this.replacements) this._restoreEntry(start, entry);
+    this._unwrapRubies(this.root);
     this.replacements.clear();
     this.occurrenceContexts = new WeakMap();
     this.processed = new WeakMap();

@@ -13,7 +13,7 @@ test('offline provider validates engine and engine-specific policies', () => {
   provider.destroy();
 });
 test('generated Kuromoji offline bundle preserves dictionaries and analyzes without fetch', async () => {
-  const context = { atob, Blob, Response, DecompressionStream, URL, setTimeout, clearTimeout,
+  const context = { atob, Blob, Response, DecompressionStream, URL, setTimeout, clearTimeout, TextDecoder, TextEncoder,
     location: { href: 'file:///example/demo-offline/index.html' },
     fetch() { throw new Error('Offline Kuromoji must not fetch'); },
   };
@@ -35,8 +35,16 @@ test('generated Kuromoji offline bundle preserves dictionaries and analyzes with
     }
   } finally { provider.destroy(); }
   await assert.rejects(provider.analyze(['桜']), /stopped/);
-  delete context.yomiganaOfflineAssets.kuromoji;
-  const missing = context.yomiganaWeb.createLocalProvider({ engine: 'kuromoji' });
+  // The ~24 MB of base64 strings are released once the shared tokenizer exists.
+  assert.equal('kuromoji' in context.yomiganaOfflineAssets, false);
+  const second = context.yomiganaWeb.createLocalProvider({ engine: 'kuromoji' });
+  const [[sakura]] = await second.analyze(['桜']);
+  assert.equal(sakura.reading, 'さくら');
+  second.destroy();
+  // A runtime without the dictionary script still reports what to load.
+  const bare = { ...context, yomiganaOfflineAssets: undefined, yomiganaWeb: undefined };
+  runInNewContext(await readFile(new URL('dist/offline/runtime.js', root), 'utf8'), bare);
+  const missing = bare.yomiganaWeb.createLocalProvider({ engine: 'kuromoji' });
   await assert.rejects(missing.analyze(['桜']), /kuromoji-dict/);
   missing.destroy();
 });

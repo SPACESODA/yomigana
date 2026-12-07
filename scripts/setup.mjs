@@ -11,8 +11,8 @@ const output = new URL('vendor/readings/', root);
 await mkdir(cache, { recursive: true });
 await mkdir(output, { recursive: true });
 await cp(new URL('node_modules/@libraz/suzume/dist/', root), new URL('vendor/suzume/', root), { recursive: true });
-const version = '3.6.2+20260928191014';
-const alignmentVersion = '2.3.1+2026-09-25';
+const version = '3.6.2+20261201004531';
+const alignmentVersion = '2.3.1+2026-11-25';
 async function download(url, name) {
   const path = new URL(name, cache);
   try { await access(path); } catch {
@@ -56,7 +56,7 @@ if (process.argv.includes('--alignment')) {
 }
 await writeFile(new URL('manifest.json', output), JSON.stringify(manifest, null, 2));
 await writeFile(new URL('NOTICE.txt', output), `Derived JMdict reading data, with definitions removed and optional common-word filtering.\n${manifest.attribution}\n${manifest.license}: ${manifest.licenseURL}\nSource: ${sourceURL}\nOptional alignment data: https://github.com/Doublevil/JmdictFurigana (upstream data is Attribution-ShareAlike).\nDictionary data is licensed separately from application code.\n`);
-await download('https://raw.githubusercontent.com/libraz/suzume/v0.9.11/LICENSE', 'suzume-LICENSE');
+await download('https://raw.githubusercontent.com/libraz/suzume/v0.10.1/LICENSE', 'suzume-LICENSE');
 await cp(new URL('suzume-LICENSE', cache), new URL('vendor/suzume/LICENSE', root));
 console.log(JSON.stringify(manifest, null, 2));
 console.log('Runtime files are self-hosted. Run npm run dev.');

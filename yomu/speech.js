@@ -90,7 +90,10 @@ function createSpeaker({ synth, Utterance, onState, onParagraph = () => {}, rate
         utterance.rate = currentRate;
       }
       utterance.onstart = () => {
-        if (id === generation && current === utterance) onParagraph(chunk.paragraphIndex);
+        if (id !== generation || current !== utterance) return;
+        clearTimeout(timer);
+        timer = setTimeout(fail, limit);
+        onParagraph(chunk.paragraphIndex);
       };
       const fail = () => {
         if (id !== generation || current !== utterance) return;
@@ -99,7 +102,10 @@ function createSpeaker({ synth, Utterance, onState, onParagraph = () => {}, rate
       };
       utterance.onend = () => { if (id !== generation || current !== utterance) return; clearTimeout(timer); next(); };
       utterance.onerror = fail;
-      timer = setTimeout(fail, 60000);
+      // A stalled engine must not hang playback, but slow rates and long
+      // sentences legitimately take minutes. Restart the clock once speech begins.
+      const limit = 15000 + Array.from(chunk.text).length * 450 / Math.min(1, currentRate);
+      timer = setTimeout(fail, limit);
       try { synth.speak(utterance); } catch { fail(); }
     }
     if (chunks.length) { onState('playing'); next(); }

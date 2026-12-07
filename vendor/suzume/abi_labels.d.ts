@@ -6,5 +6,3 @@ export declare const MORPHEME_FLAG: {
     readonly fromDictionary: number;
     readonly conjugatable: number;
 };
-export declare function posEnglish(code: number): string;
-export declare function posJapanese(code: number): string;

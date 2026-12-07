@@ -23,7 +23,7 @@ createServer(async (req, res) => {
     }
     const relative = pathname === '/' ? 'index.html' : /^\/(demo-(offline|online|basic)|yomu)\/$/.test(pathname)
       ? `${pathname.slice(1)}index.html` : pathname.slice(1);
-    const publicFile = ['index.html', 'index-gemini.html', 'site/styles.css', 'site/playground.js', 'site-gemini/styles.css', 'README.md', 'docs.md'].includes(relative) || (relative.startsWith('yomu/') ? /^yomu\/(index\.html|styles\.css|yomigana-setup\.js|yomu\.js|speech\.js|manifest\.webmanifest|sw\.js|icon.*?\.(png|svg))$/.test(relative)
+    const publicFile = ['index.html', 'index-gemini.html', 'site/styles.css', 'site/playground.js', 'site-gemini/styles.css', 'README.md', 'docs.md'].includes(relative) || (relative.startsWith('yomu/') ? /^yomu\/(index\.html|styles\.css|yomigana-(setup|overrides)\.js|yomu\.js|speech\.js|manifest\.webmanifest|sw\.js|icon.*?\.(png|svg))$/.test(relative)
       : relative.startsWith('demo-') ? /^demo-(offline|online|basic)\/(index\.html|yomigana-(setup|loader|overrides)\.js|demo-controls\.js|styles\.css)$/.test(relative)
       : ['src', 'vendor', 'dist'].includes(relative.split('/')[0]));
     if (!publicFile) throw new Error('Not public');

@@ -159,7 +159,7 @@ test('new occurrence override wins over a pending tokenizer result', async (t) =
 });
 
 test('offline distribution supports occurrence overrides and format conversion without analysis', async (t) => {
-  const context = { setTimeout, clearTimeout, location: { href: 'file:///example/index.html' } };
+  const context = { setTimeout, clearTimeout, TextDecoder, TextEncoder, location: { href: 'file:///example/index.html' } };
   runInNewContext(await readFile(new URL('../dist/offline/runtime.js', import.meta.url), 'utf8'), context);
   const f = fixture('<span data-ym="シンシン">深々</span>', {}, context.yomiganaWeb.yomigana);
   t.after(() => { f.reader.destroy(); f.dom.window.close(); });

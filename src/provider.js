@@ -22,7 +22,7 @@ export function createLocalProvider(options = {}) {
         const workerURL = new URL('./worker.js', import.meta.url);
         let entryURL = workerURL;
         // Workers need a same-origin entry; its module imports can use a CORS-enabled CDN.
-        if (workerURL.origin !== globalThis.location.origin) {
+        if (workerURL.origin !== globalThis.location?.origin) {
           bootstrapURL = URL.createObjectURL(new Blob([
             `import ${JSON.stringify(workerURL.href)};`,
           ], { type: 'text/javascript' }));

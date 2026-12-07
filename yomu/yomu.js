@@ -33,7 +33,7 @@ if (savedInput) {
 const savedRomaji = storage.get('yomu:romaji') === 'true';
 if (savedRomaji) {
   $('romaji').checked = true;
-  reader.readingFormat = 'romaji';
+  if (reader) reader.readingFormat = 'romaji';
 }
 const savedCopyReading = storage.get('yomu:copy-reading');
 const initialCopyReading = savedCopyReading !== 'false';
@@ -95,6 +95,8 @@ const speaker = supported ? createSpeaker({ synth, Utterance: globalThis.SpeechS
   if (state === 'error') showError('音声を再生できませんでした。別の音声を選んで再試行してください。');
 } }) : null;
 
+// Speech still works if the annotation runtime failed to load.
+const speechText = () => reader ? reader.speechText(original) : original;
 function showError(message = '') {
   $('status').textContent = message;
   $('status').hidden = !message;
@@ -142,12 +144,12 @@ $('play').addEventListener('click', () => {
   }
   if ($('status').textContent.includes('日本語音声')) showError('');
   playbackVoice = voice;
-  speaker.play(reader.speechText(original), voice);
+  speaker.play(speechText(), voice);
 });
 function jumpToParagraph(target) {
   const paragraph = target.closest('[data-paragraph]');
   if (!playing || !paragraph || paragraph.parentElement !== $('reading')) return;
-  speaker.play(reader.speechText(original), playbackVoice, Number(paragraph.dataset.paragraph));
+  speaker.play(speechText(), playbackVoice, Number(paragraph.dataset.paragraph));
 }
 $('reading').addEventListener('pointerdown', event => {
   pointerStart = { x: event.clientX, y: event.clientY };
@@ -169,20 +171,24 @@ $('reading').addEventListener('keydown', event => {
 if (supported) synth.addEventListener('voiceschanged', updateVoices);
 updateVoices();
 
+const annotateError = 'ふりがなを表示できませんでした。ページを再読み込みしてください。';
 async function annotate() {
   const id = ++revision;
+  if (!reader) { showError(annotateError); return; }
   $('reading').setAttribute('aria-busy', 'true');
   try {
     await reader.annotate();
+    if (id === revision && $('status').textContent === annotateError) showError('');
   } catch (error) {
     console.warn('Yomu annotate error:', error);
+    if (id === revision) showError(annotateError);
   } finally { if (id === revision) $('reading').setAttribute('aria-busy', 'false'); }
 }
 $('composer').addEventListener('submit', (event) => {
   event.preventDefault();
   const text = cleanText($('input').value);
   speaker?.stop();
-  reader.restore();
+  reader?.restore();
   if (!text) {
     storage.remove('yomu:input');
     $('input').value = '';
@@ -228,7 +234,7 @@ $('romaji').addEventListener('change', async () => {
   $('romaji').disabled = true;
   try {
     const format = $('romaji').checked ? 'romaji' : 'hiragana';
-    await reader.setReadingFormat(format);
+    await reader?.setReadingFormat(format);
     storage.set('yomu:romaji', String($('romaji').checked));
   }
   catch { showError('読み方を変更できませんでした。再度表示してください。'); }
@@ -292,7 +298,7 @@ $('speech-rate')?.addEventListener('change', () => {
   if (playing && playbackVoice) {
     const active = $('reading').querySelector('.is-speaking');
     const pIndex = active ? Number(active.dataset.paragraph) : 0;
-    speaker?.play(reader.speechText(original), playbackVoice, pIndex);
+    speaker?.play(speechText(), playbackVoice, pIndex);
   }
 });
 $('reset-settings')?.addEventListener('click', async () => {
@@ -300,7 +306,7 @@ $('reset-settings')?.addEventListener('click', async () => {
   try {
     if ($('romaji')?.checked) {
       $('romaji').checked = false;
-      await reader.setReadingFormat('hiragana');
+      await reader?.setReadingFormat('hiragana');
     }
     storage.remove('yomu:romaji');
 
@@ -325,7 +331,7 @@ $('reset-settings')?.addEventListener('click', async () => {
       if (playing && playbackVoice) {
         const active = $('reading').querySelector('.is-speaking');
         const pIndex = active ? Number(active.dataset.paragraph) : 0;
-        speaker?.play(reader.speechText(original), playbackVoice, pIndex);
+        speaker?.play(speechText(), playbackVoice, pIndex);
       }
     }
   } catch {

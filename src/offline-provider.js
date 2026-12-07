@@ -3,6 +3,8 @@ import { tokenize } from './engine.js';
 import { validateReadingPolicy } from './readings.js';
 import { initializeOfflineEngine, tokenize as tokenizeKuromoji } from './kuromoji-engine.js';
 
+const now = () => globalThis.performance?.now() ?? Date.now();
+
 /** Offline-compatible runtime. Hosted integrations retain the worker provider. */
 export function createLocalProvider({ engine = 'suzume', fineAlignment = false, alignment = fineAlignment ? 'kanji' : 'word', readingPolicy } = {}) {
   if (!['suzume', 'kuromoji'].includes(engine)) throw new Error('engine must be "suzume" or "kuromoji"');
@@ -28,10 +30,16 @@ export function createLocalProvider({ engine = 'suzume', fineAlignment = false, 
         const engine = await enginePromise;
         if (disposed) throw new Error('Reading provider stopped');
         const results = [];
+        // This main-thread fallback avoids file-origin worker restrictions.
+        // Yield on a time budget so large batches stay responsive without
+        // paying a clamped timer delay for every short text.
+        let deadline = 0;
         for (const text of texts) {
-          // Yield between requests; this fallback avoids file-origin worker restrictions.
-          await new Promise((resolve) => setTimeout(resolve, 0));
-          if (disposed) throw new Error('Reading provider stopped');
+          if (now() >= deadline) {
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            if (disposed) throw new Error('Reading provider stopped');
+            deadline = now() + 12;
+          }
           results.push(analyzeText(engine, text));
         }
         return results;
