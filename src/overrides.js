@@ -56,12 +56,15 @@ function originalText(node) {
   if (node.nodeType === 1 && node.matches('rt,rp,script,style,noscript,[hidden],[aria-hidden="true"],[data-yomigana-ignore]')) return '';
   return [...node.childNodes].map(originalText).join('');
 }
+const normalizedLists = new WeakSet();
 export function normalizeOverrides(overrides = []) {
+  // Already validated and sorted: skip repeated per-text-node work.
+  if (normalizedLists.has(overrides)) return overrides;
   // Retain the original exact-token object API, including null suppression.
   const entries = Array.isArray(overrides) ? overrides : Object.entries(overrides).map(([match, annotation]) =>
     ({ match, annotation: annotation ?? '', tokenOnly: true }));
   const seen = new Set();
-  return entries.map(entry => {
+  const result = entries.map(entry => {
     if (!entry || typeof entry.match !== 'string' || !entry.match) throw new Error('Override match must be a nonempty string');
     if (seen.has(entry.match)) throw new Error(`Duplicate override match: ${entry.match}`);
     seen.add(entry.match);
@@ -71,6 +74,8 @@ export function normalizeOverrides(overrides = []) {
     if (entry.speech !== undefined && typeof entry.speech !== 'string') throw new Error('Override speech must be a string');
     return { ...entry };
   }).sort((a, b) => b.match.length - a.match.length);
+  normalizedLists.add(result);
+  return Object.freeze(result);
 }
 
 // Literal, left-to-right matching. At the same position, the longest rule wins.

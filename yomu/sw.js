@@ -1,4 +1,4 @@
-const CACHE_NAME = 'yomu-v17';
+const CACHE_NAME = 'yomu-v18';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -16,12 +16,14 @@ const CORE_ASSETS = [
 ];
 
 self.addEventListener('install', (event) => {
+  // A failed precache must fail installation: activating anyway would delete
+  // the previous cache and leave the app without its offline assets.
+  // `reload` bypasses the HTTP cache so a release never precaches stale files.
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS)).catch((err) => {
-      console.warn('Failed to precache core assets:', err);
-    })
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.addAll(CORE_ASSETS.map((url) => new Request(url, { cache: 'reload' }))))
+      .then(() => self.skipWaiting())
   );
-  self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
@@ -52,6 +54,22 @@ self.addEventListener('fetch', (event) => {
           return response;
         })
         .catch(() => caches.match('./index.html').then((res) => res || caches.match('./')))
+    );
+    return;
+  }
+
+  // The large offline runtime and dictionary change only with a release, which
+  // also changes CACHE_NAME: serve them cache-first instead of re-downloading
+  // ~24 MB in the background on every visit.
+  if (url.pathname.includes('/dist/offline/')) {
+    event.respondWith(
+      caches.match(event.request).then((cached) => cached || fetch(event.request).then((response) => {
+        if (response && response.status === 200 && response.type === 'basic') {
+          const clone = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone)).catch(() => {});
+        }
+        return response;
+      }))
     );
     return;
   }

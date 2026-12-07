@@ -31,7 +31,7 @@ export declare const C_LAYOUTS: {
         readonly size: 20;
         readonly posFilter: 0;
         readonly excludeBasic: 1;
-        readonly useLemma: 2;
+        readonly useBaseForm: 2;
         readonly minLength: 4;
         readonly maxTags: 8;
         readonly excludeParticles: 12;
@@ -40,7 +40,7 @@ export declare const C_LAYOUTS: {
         readonly excludeLowInfo: 15;
         readonly removeDuplicates: 16;
     };
-    readonly extendedOptions: {
+    readonly options: {
         readonly size: 20;
         readonly preserveVu: 0;
         readonly preserveCase: 1;
@@ -48,7 +48,7 @@ export declare const C_LAYOUTS: {
         readonly mode: 3;
         readonly lemmatize: 4;
         readonly mergeCompounds: 5;
-        readonly skipUserDictionary: 6;
+        readonly skipBundledUserDictionary: 6;
         readonly skipCoreDictionary: 7;
         readonly reportScorerConfig: 8;
         readonly skipEnvConfig: 9;

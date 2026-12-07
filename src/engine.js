@@ -1,5 +1,5 @@
 import { Suzume } from '../vendor/suzume/index.js';
-import { resolveReading, originalOffsets, validateReadingPolicy } from './readings.js';
+import { resolveReading, offsetMaps, validateReadingPolicy } from './readings.js';
 
 export async function initializeEngine({ dictionaryURL = new URL('../vendor/readings/manifest.json', import.meta.url).href, fineAlignment = false, alignment = fineAlignment ? 'kanji' : 'word', readingPolicy = 'preferred' } = {}) {
   if (!['word', 'kanji'].includes(alignment)) throw new Error('alignment must be "word" or "kanji"');
@@ -19,11 +19,10 @@ export async function initializeEngine({ dictionaryURL = new URL('../vendor/read
 }
 export function tokenize(engine, text) {
   const { normalizedText, morphemes } = engine.tokenizer.analyzeWithNormalizedText(text);
-  const offsets = originalOffsets(text, normalizedText);
-  if (!offsets) return [];
+  const offsets = offsetMaps(text, normalizedText);
   return morphemes.flatMap((token) => {
-    const start = offsets.get(token.startUtf16);
-    const end = offsets.get(token.endUtf16);
+    const start = offsets.start(token.startUtf16);
+    const end = offsets.end(token.endUtf16);
     if (start === undefined || end === undefined || end <= start) return [];
     const surface = text.slice(start, end);
     const result = resolveReading(token, engine.dictionary, engine.readingPolicy);

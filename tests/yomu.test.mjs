@@ -67,6 +67,21 @@ test('speech stop and replacement ignore late callbacks; errors reset playback',
   spoken[3].onend();
   assert.equal(states.at(-1), 'idle');
 });
+test('stall timeout scales with chunk length and slow rates, and restarts when speech begins', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const spoken = [], states = [];
+  const synth = { speak(u) { spoken.push(u); }, cancel() {} };
+  class Utterance { constructor(text) { this.text = text; } }
+  const speaker = createSpeaker({ synth, Utterance, rate: 0.5, onState: state => states.push(state) });
+  speaker.play('あ'.repeat(160) + '。', { lang: 'ja-JP' });
+  t.mock.timers.tick(30000);
+  spoken[0].onstart();
+  // 160 characters at 0.5x can take well over a minute.
+  t.mock.timers.tick(90000);
+  assert.equal(states.at(-1), 'playing');
+  t.mock.timers.tick(200000);
+  assert.equal(states.at(-1), 'error', 'a genuinely stalled engine still fails');
+});
 test('cleanText removes leading/sentence-initial spaces and empty lines', () => {
   const input = '　吾輩は猫である。　名前はまだ無い。\n\n  \u3000\n　どこで生れたかとんと見当がつかぬ。   ';
   assert.equal(cleanText(input), '吾輩は猫である。名前はまだ無い。\nどこで生れたかとんと見当がつかぬ。');
@@ -316,7 +331,8 @@ test('Yomu service worker precaches offline bundle assets for offline annotation
   const swSource = await readFile(swUrl, 'utf8');
 
   // Verify cache name is updated
-  assert.match(swSource, /const CACHE_NAME = 'yomu-v17';/);
+  assert.match(swSource, /const CACHE_NAME = 'yomu-v\d+';/);
+  assert.doesNotMatch(swSource, /addAll\(CORE_ASSETS\)\)\.catch/, 'precache failure must fail installation');
 
   // Extract CORE_ASSETS
   const match = swSource.match(/const CORE_ASSETS = \[\s*([\s\S]*?)\s*\];/);
@@ -425,4 +441,38 @@ test('playback inserts pauses without changing paragraph indices', () => {
   utterances[0].onend();
   assert.equal(utterances[1].text, 'こんばんは。');
   speaker.stop();
+});
+test('Yomu service worker fails installation on precache errors and serves offline bundles cache-first', async () => {
+  const source = await readFile(new URL('../yomu/sw.js', import.meta.url), 'utf8');
+  function harness(failing) {
+    const listeners = {};
+    const stored = new Map();
+    const fetched = [];
+    const cache = {
+      async addAll(requests) {
+        for (const request of requests) if (failing && request.url.endsWith(failing)) throw new TypeError('network');
+        for (const request of requests) stored.set(request.url, `cached ${request.url}`);
+      },
+      async put(request, response) { stored.set(request.url ?? request, response); },
+    };
+    const self = { location: { origin: 'https://example.test' }, addEventListener: (type, fn) => { listeners[type] = fn; },
+      skipWaiting: () => { self.skipped = true; }, clients: { claim() {} } };
+    const context = { self, URL, console, Request: class { constructor(url, init) { this.url = new URL(url, 'https://example.test/yomu/sw.js').href; this.cache = init?.cache; } },
+      caches: { open: async () => cache, match: async (request) => stored.get(request.url ?? request), keys: async () => [] },
+      fetch: async (request) => { fetched.push(request.url); return { status: 200, type: 'basic', clone() { return this; } }; } };
+    runInNewContext(source, context);
+    return { listeners, stored, fetched, self };
+  }
+  const run = async (h, type, event) => { let done; h.listeners[type]({ ...event, waitUntil: (p) => { done = p; }, respondWith: (p) => { done = p; } }); return done; };
+  const broken = harness('kuromoji-dict.js');
+  await assert.rejects(run(broken, 'install', {}), /network/);
+  assert.equal(broken.self.skipped, undefined, 'a failed install must not take over');
+  const ok = harness();
+  await run(ok, 'install', {});
+  assert.equal(ok.self.skipped, true);
+  const url = 'https://example.test/dist/offline/kuromoji-dict.js';
+  assert.ok(ok.stored.has(url));
+  const response = await run(ok, 'fetch', { request: { method: 'GET', url, mode: 'no-cors' } });
+  assert.equal(response, `cached ${url}`);
+  assert.deepEqual(ok.fetched, [], 'cached offline bundles are not re-downloaded');
 });

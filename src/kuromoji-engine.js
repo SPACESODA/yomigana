@@ -23,17 +23,31 @@ async function createTokenizer(load) {
   return new Tokenizer(dic);
 }
 
+// Kuromoji tokenizers are stateless, so offline providers share one instance.
+// Once built, the ~24 MB of base64 source strings are released.
+let offlineTokenizer;
 export async function initializeOfflineEngine(assets, alignment) {
-  if (!assets?.kuromoji) throw new Error('Load dist/offline/kuromoji-dict.js before annotating with kuromoji.');
-  const tokenizer = await createTokenizer(async (name, Type) => {
-    const encoded = assets.kuromoji[name];
+  if (!offlineTokenizer && !assets?.kuromoji) throw new Error('Load dist/offline/kuromoji-dict.js before annotating with kuromoji.');
+  offlineTokenizer ||= createOfflineTokenizer(assets.kuromoji).then((tokenizer) => {
+    if (assets.kuromoji) delete assets.kuromoji;
+    return tokenizer;
+  }, (error) => { offlineTokenizer = undefined; throw error; });
+  return { tokenizer: await offlineTokenizer, alignments: alignment === 'kanji' ? assets?.alignments : null };
+}
+
+function createOfflineTokenizer(data) {
+  return createTokenizer(async (name, Type) => {
+    const encoded = data[name];
     if (typeof encoded !== 'string') throw new Error(`Missing offline Kuromoji dictionary ${name}`);
-    const binary = atob(encoded);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    let bytes;
+    if (typeof Uint8Array.fromBase64 === 'function') bytes = Uint8Array.fromBase64(encoded);
+    else {
+      const binary = atob(encoded);
+      bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    }
     return decode(bytes.buffer, name, Type);
   });
-  return { tokenizer, alignments: alignment === 'kanji' ? assets.alignments : null };
 }
 
 export async function initializeEngine({

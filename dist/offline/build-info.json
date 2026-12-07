@@ -1,5 +1,5 @@
 {
-  "suzume": "0.9.11",
+  "suzume": "0.10.1",
   "kuromoji": {
     "kuromoji": "0.1.2",
     "dictionary": "Bundled IPADIC; original .dat.gz files preserved",
@@ -20,26 +20,26 @@
     },
     "runtimeBytes": 22410
   },
-  "originalWasmSHA256": "f0ee2d14fcbbb0559c3246263aa907987012a1ff45939484ee6b79bae1821baf",
+  "originalWasmSHA256": "92d1566af814d7d9d24d3498dd6633c6430e465d8653ebfd79c1b749864497d7",
   "dictionary": {
     "schema": 1,
-    "version": "3.6.2+20260928191014",
+    "version": "3.6.2+20261201004531",
     "scope": "common-with-compounds",
-    "sourceURL": "https://github.com/scriptin/jmdict-simplified/releases/download/3.6.2%2B20260928191014/jmdict-eng-3.6.2%2B20260928191014.json.tgz",
+    "sourceURL": "https://github.com/scriptin/jmdict-simplified/releases/download/3.6.2%2B20261201004531/jmdict-eng-3.6.2%2B20261201004531.json.tgz",
     "license": "CC-BY-SA-4.0",
     "attribution": "JMdict: Electronic Dictionary Research and Development Group; JSON conversion: scriptin/jmdict-simplified",
     "licenseURL": "https://creativecommons.org/licenses/by-sa/4.0/",
     "readings": {
-      "file": "readings-8e5e97a3acc3.json",
-      "bytes": 2476123,
-      "gzipBytes": 545388
+      "file": "readings-5fde8cff1469.json",
+      "bytes": 2482826,
+      "gzipBytes": 546496
     },
-    "words": 44767,
+    "words": 44826,
     "alignment": {
-      "file": "alignment-df2358ea3587.json",
-      "bytes": 4241540,
-      "gzipBytes": 940477,
-      "version": "2.3.1+2026-09-25",
+      "file": "alignment-818a0d66def2.json",
+      "bytes": 4247537,
+      "gzipBytes": 941905,
+      "version": "2.3.1+2026-11-25",
       "source": "https://github.com/Doublevil/JmdictFurigana",
       "license": "CC-BY-SA (see upstream data terms)"
     }

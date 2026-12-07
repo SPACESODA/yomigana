@@ -52,11 +52,11 @@ npm run setup -- --full --alignment
 
 - **JMdict (via jmdict-simplified)**:
   - Source: [`scriptin/jmdict-simplified`](https://github.com/scriptin/jmdict-simplified)
-  - Pinned version variable: `version` in `scripts/setup.mjs` (e.g. `3.6.2+20260928191014`).
+  - Pinned version variable: `version` in `scripts/setup.mjs` (e.g. `3.6.2+20261201004531`).
   - Filtering logic: `scripts/dictionary-build.mjs` removes English definitions, retains attested all-kanji compounds (4–16 characters) composed of common components, preserves uncommon alternative readings for selected spellings, and records sense-local preference indicators.
 - **JmdictFurigana**:
   - Source: [`Doublevil/JmdictFurigana`](https://github.com/Doublevil/JmdictFurigana)
-  - Pinned version variable: `alignmentVersion` in `scripts/setup.mjs` (e.g. `2.3.1+2026-09-25`).
+  - Pinned version variable: `alignmentVersion` in `scripts/setup.mjs` (e.g. `2.3.1+2026-11-25`).
   - Enabled via `--alignment` flag. Outputs `alignment-<hash>.json` and updates `manifest.json`.
 - **Suzume**:
   - Copies `@libraz/suzume/dist/` into `vendor/suzume/` and downloads its upstream license.
